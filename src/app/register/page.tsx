@@ -95,7 +95,14 @@ export default function RegisterPage() {
         body: JSON.stringify(values),
       });
       if (!res.ok) {
-        setServerError(t('auth.createError'));
+        let message = t('auth.createError');
+        try {
+          const payload = await res.json() as { error?: string };
+          if (payload.error) message = payload.error;
+        } catch {
+          // Keep the localized fallback when the response is not JSON.
+        }
+        setServerError(message);
         return;
       }
       router.push(values.role === 'VENDOR' ? '/vendor' : '/student');
