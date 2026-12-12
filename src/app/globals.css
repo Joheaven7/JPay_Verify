@@ -1,0 +1,222 @@
+@import "tailwindcss";
+
+:root {
+  --ink: #101c2c;
+  --paper: #f8f5ef;
+  --verified: #278579;
+  --verified-hover: #1d6d64;
+  --mint-wash: #e3f0eb;
+  --seal-gold: #e8b230;
+  --clay: #df765f;
+  --clay-hover: #bf5b49;
+
+  --paper-muted: #5b6872;
+  --paper-border: #d8d4ca;
+  --paper-verified: #1d6d64;
+  --paper-mint: #e3f0eb;
+  --paper-clay: #a54334;
+  --paper-clay-soft: #fff0ea;
+  --paper-subtle: #f1eee7;
+
+  --bg-canvas: var(--paper);
+  --bg-surface: #ffffff;
+  --bg-raised: #f9fbfa;
+  --bg-subtle: #f1eee7;
+
+  --text-primary: var(--ink);
+  --text-secondary: #374b5c;
+  --text-muted: #566876;
+
+  --on-ink: var(--paper);
+  --on-ink-secondary: #d4e0e8;
+  --on-ink-muted: #9eb3c2;
+
+  --border-subtle: #e6e0d6;
+  --border-strong: #d1cabd;
+
+  --verified-text: #0a5a49;
+  --verified-border: #b6d9ce;
+
+  --clay-solid: #c8442f;
+  --clay-soft: #fdf0ed;
+  --clay-border: #eabbb2;
+  --clay-text: #9d2f1e;
+
+  --amber-soft: #fef8e7;
+  --amber-border: #ebd18a;
+  --amber-text: #7c5808;
+
+  --info-soft: #eef5fb;
+  --info-border: #c5d9ec;
+  --info-text: #1c4e7a;
+
+  --shadow-soft: 0 1px 2px rgba(11, 27, 43, 0.04), 0 8px 24px -12px rgba(11, 27, 43, 0.1);
+  --shadow-lift: 0 2px 6px rgba(11, 27, 43, 0.06), 0 18px 40px -16px rgba(15, 123, 99, 0.22);
+}
+
+.dark {
+  --clay: #f27560;
+  --clay-hover: #e0614c;
+
+  --bg-canvas: var(--ink);
+  --bg-surface: #13304a;
+  --bg-raised: #183a58;
+  --bg-subtle: #0f253a;
+
+  --text-primary: var(--paper);
+  --text-secondary: #c7d5cf;
+  --text-muted: #9eb3bf;
+
+  --border-subtle: #244763;
+  --border-strong: #376182;
+
+  --mint-wash: #123830;
+  --verified-text: #4dd4b0;
+  --verified-border: #246353;
+
+  --clay-solid: #b23724;
+  --clay-soft: #3a1e1d;
+  --clay-border: #7d3a34;
+  --clay-text: #ff9c8a;
+
+  --amber-soft: #362a10;
+  --amber-border: #72591b;
+  --amber-text: #f5cd6b;
+
+  --info-soft: #13314d;
+  --info-border: #2c5c88;
+  --info-text: #93c7f5;
+
+  --shadow-soft: 0 8px 24px -12px rgba(0, 0, 0, 0.45);
+  --shadow-lift: 0 18px 40px -16px rgba(0, 0, 0, 0.58);
+  color-scheme: dark;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--verified) 24%, transparent);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--verified);
+    outline-offset: 2px;
+  }
+
+  code, pre, .font-mono {
+    font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display), var(--font-sans), ui-sans-serif, sans-serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Orchestrated landing receipt stamp moment */
+@keyframes stampLand {
+  0% {
+    opacity: 0;
+    transform: rotate(-14deg) scale(1.35);
+  }
+  70% {
+    opacity: 1;
+    transform: rotate(-5deg) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: rotate(-6deg) scale(1);
+  }
+}
+
+.animate-stamp-land {
+  animation: stampLand 0.42s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Short navigation response transition */
+@keyframes pageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-page-enter {
+  animation: pageEnter 0.18s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Torn receipt bottom edge */
+.receipt-torn-bottom {
+  position: relative;
+}
+.receipt-torn-bottom::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -10px;
+  height: 10px;
+  background:
+    linear-gradient(-45deg, transparent 7px, var(--paper) 0) 0 0 / 14px 10px repeat-x,
+    linear-gradient(45deg, transparent 7px, var(--paper) 0) 0 0 / 14px 10px repeat-x;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .animate-stamp-land,
+  .animate-page-enter,
+  .animate-spin {
+    animation: none !important;
+  }
+  * {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@media print {
+  aside,
+  header,
+  footer,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #0b1b2b !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+
+  .print-sheet {
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #0b1b2b !important;
+  }
+}
