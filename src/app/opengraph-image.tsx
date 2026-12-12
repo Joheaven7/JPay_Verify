@@ -26,8 +26,8 @@ export default async function OpenGraphImage() {
           flexDirection: 'column',
           justifyContent: 'space-between',
           padding: '64px 72px',
-          background: 'linear-gradient(135deg, #0b1b2b 0%, #13304a 70%, #0f7b63 145%)',
-          color: '#f5f8f6',
+          background: 'linear-gradient(135deg, #10243a 0%, #173550 70%, #138a78 145%)',
+          color: '#f7f8fa',
           fontFamily: 'sans-serif',
         }}
       >
@@ -39,7 +39,7 @@ export default async function OpenGraphImage() {
                 alt="JPay Verify"
                 width={68}
                 height={68}
-                style={{ borderRadius: '16px', background: '#f5f8f6', padding: '6px' }}
+                style={{ borderRadius: '16px', background: '#f7f8fa', padding: '6px' }}
               />
             )}
             <span style={{ fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em' }}>
@@ -51,8 +51,8 @@ export default async function OpenGraphImage() {
               display: 'flex',
               alignItems: 'center',
               borderRadius: '999px',
-              background: '#e8b230',
-              color: '#0b1b2b',
+              background: '#e9b949',
+              color: '#10243a',
               padding: '10px 22px',
               fontSize: 20,
               fontWeight: 700,
@@ -76,7 +76,7 @@ export default async function OpenGraphImage() {
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
-            borderTop: '1px solid rgba(245, 248, 246, 0.2)',
+            borderTop: '1px solid rgba(247, 248, 250, 0.2)',
             paddingTop: '24px',
             fontSize: 20,
             color: '#9eb3c2',

@@ -418,9 +418,9 @@ export default function VendorPortalPage() {
     ['NOT_CONFIRMED', 'PARTIAL', 'FAILED', 'DECLINED', 'EXPIRED'].includes(selectedOrder!.status);
 
   return (
-    <div className="space-y-6">
+    <div id="overview" className="space-y-6">
       {/* Header */}
-      <section className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-6 sm:flex-row sm:items-center">
+      <section id="profile" className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-6 sm:flex-row sm:items-center">
         <div>
           <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
@@ -459,7 +459,7 @@ export default function VendorPortalPage() {
       </section>
 
       {/* Metrics + Today's Total */}
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section id="analytics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Today's verified total"
           value={formatMinorString(todayTotal.minor, 'ETB', 2)}
@@ -597,7 +597,7 @@ export default function VendorPortalPage() {
             </form>
 
             {/* Merchant Wallet */}
-            <div className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
+            <div id="settings" className="space-y-2 border-t border-[var(--border-subtle)] pt-4">
               <p className="text-xs font-semibold text-[var(--text-secondary)]">Vendor wallet</p>
               {primaryWallet && (
                 <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3 text-xs">
@@ -627,7 +627,7 @@ export default function VendorPortalPage() {
 
         {/* Live Status Card + Side Recent Orders */}
         <div className="space-y-6 lg:col-span-7">
-          <Card>
+          <Card id="qr">
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -757,7 +757,8 @@ export default function VendorPortalPage() {
                       )}
                     </div>
 
-                    {selectedOrder.incomingPayments[0] && (
+                    <div id="incoming">
+                    {selectedOrder.incomingPayments[0] ? (
                       <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4 text-xs space-y-1">
                         <p className="font-semibold text-[var(--text-primary)]">
                           Vendor incoming payment
@@ -782,7 +783,8 @@ export default function VendorPortalPage() {
                           )}
                         </p>
                       </div>
-                    )}
+                    ) : <p className="text-xs text-[var(--text-muted)]">Incoming payment details appear when a QR request is created.</p>}
+                    </div>
                   </div>
                 </div>
               ) : (
@@ -796,11 +798,11 @@ export default function VendorPortalPage() {
           </Card>
 
           {/* Recent Orders & Ledger */}
-          <Card>
+          <Card id="requests">
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <CardTitle>Recent orders</CardTitle>
+                  <CardTitle id="transactions">Recent orders & transactions</CardTitle>
                   <CardDescription>Select any order to inspect or re-check</CardDescription>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -921,6 +923,14 @@ export default function VendorPortalPage() {
           </Card>
         </div>
       </section>
+
+      <Card id="help">
+        <CardHeader><CardTitle>Help & Support</CardTitle><CardDescription>Payment acceptance guidance</CardDescription></CardHeader>
+        <CardContent className="flex flex-col justify-between gap-3 text-sm sm:flex-row sm:items-center">
+          <p className="text-[var(--text-secondary)]">Keep goods on hold until the status shows Paid. QR requests and transaction records on this page belong to your business account.</p>
+          <Link href="/#how" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] px-4 text-xs font-semibold hover:bg-[var(--bg-subtle)]">How payment works</Link>
+        </CardContent>
+      </Card>
 
       <Modal
         open={qrModalOpen && Boolean(selectedOrder?.metadata?.qrDataUrl)}

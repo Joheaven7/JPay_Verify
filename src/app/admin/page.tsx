@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   Activity,
@@ -26,6 +26,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useToast } from '@/components/ui/toast';
 import { formatMinorString } from '@/lib/utils';
+import { resolveAdminTab } from '@/lib/admin-tabs';
 
 interface AdminDashboardData {
   users: Array<{
@@ -173,6 +174,7 @@ interface DisputeOrderDetail {
 }
 
 export default function AdminPortalPage() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { pushToast } = useToast();
   const [data, setData] = useState<AdminDashboardData | null>(null);
@@ -184,16 +186,13 @@ export default function AdminPortalPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [auditSearch, setAuditSearch] = useState('');
   const [auditActionFilter, setAuditActionFilter] = useState('ALL');
-  const [activeTab, setActiveTab] = useState<
-    'overview' | 'vendors' | 'logs' | 'audit' | 'users' | 'providers'
-  >('overview');
+  const requestedTab = searchParams.get('tab');
+  const resolvedTab = resolveAdminTab(requestedTab);
+  const activeTab = resolvedTab.tab;
 
   useEffect(() => {
-    const requested = searchParams.get('tab');
-    if (requested && ['overview', 'vendors', 'logs', 'audit', 'users', 'providers'].includes(requested)) {
-      setActiveTab(requested as typeof activeTab);
-    }
-  }, [searchParams]);
+    if (resolvedTab.redirectTo) router.replace(resolvedTab.redirectTo, { scroll: false });
+  }, [resolvedTab.redirectTo, router]);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
   const [disputeLoading, setDisputeLoading] = useState(false);
@@ -430,7 +429,7 @@ export default function AdminPortalPage() {
       </section>
 
       {/* Pending Vendor Approvals Queue */}
-      {pendingVendorQueue.length > 0 && (
+      {(activeTab === 'overview' || activeTab === 'vendors') && pendingVendorQueue.length > 0 && (
         <Card className="border-[var(--amber-border)] bg-[var(--amber-soft)]">
           <CardHeader className="border-[var(--amber-border)]">
             <CardTitle className="text-[var(--amber-text)]">
@@ -473,6 +472,7 @@ export default function AdminPortalPage() {
       )}
 
       {/* KPI Row */}
+      {activeTab === 'overview' && (
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard
           label="Verified volume"
@@ -505,8 +505,10 @@ export default function AdminPortalPage() {
           icon={<ShieldAlert className="h-5 w-5" />}
         />
       </section>
+      )}
 
       {/* Analytics Distribution + Health + Mode */}
+      {activeTab === 'overview' && (
       <section className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader>
@@ -599,21 +601,22 @@ export default function AdminPortalPage() {
           </CardContent>
         </Card>
       </section>
+      )}
 
       {/* Tabs */}
       <div className="flex flex-wrap gap-1.5 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-1.5 w-fit">
         {[
-          ['overview', 'Orders & Disputes'],
+          ['overview', 'Overview'],
+          ['users', `All Users (${data.users.length})`],
           ['vendors', `Vendors (${data.vendors.length})`],
-          ['audit', `Audit log (${data.auditLogs.length})`],
-          ['logs', 'Verification logs'],
-          ['users', `Users (${data.users.length})`],
-          ['providers', 'Payment providers'],
+          ['orders', 'Orders & Disputes'],
+          ['verification', 'Payment Verification'],
+          ['audit', `Audit Logs (${data.auditLogs.length})`],
+          ['providers', 'Payment Providers'],
         ].map(([key, label]) => (
-          <button
+          <Link
             key={key}
-            type="button"
-            onClick={() => setActiveTab(key as typeof activeTab)}
+            href={`/admin?tab=${key}`}
             className={`min-h-10 rounded-full px-4 text-xs font-bold cursor-pointer transition-colors ${
               activeTab === key
                 ? 'bg-[var(--ink)] text-[var(--on-ink)]'
@@ -621,11 +624,33 @@ export default function AdminPortalPage() {
             }`}
           >
             {label}
-          </button>
+          </Link>
         ))}
       </div>
 
       {activeTab === 'overview' && (
+        <section className="grid gap-4 lg:grid-cols-2" aria-label="Admin overview">
+          <Card>
+            <CardHeader><CardTitle>Platform overview</CardTitle><CardDescription>Current records from the JPay Verify database</CardDescription></CardHeader>
+            <CardContent className="grid gap-3 sm:grid-cols-2">
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4"><p className="text-xs text-[var(--text-muted)]">Verified payments</p><p className="mt-1 font-mono text-2xl font-bold">{analytics.paidCount}</p><p className="text-xs text-[var(--text-muted)]">{formatMinorString(analytics.paidEtbMinor, 'ETB', 2)} verified volume</p></div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4"><p className="text-xs text-[var(--text-muted)]">Pending orders</p><p className="mt-1 font-mono text-2xl font-bold">{analytics.pendingCount}</p><p className="text-xs text-[var(--text-muted)]">Awaiting confirmation</p></div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4"><p className="text-xs text-[var(--text-muted)]">Registered users</p><p className="mt-1 font-mono text-2xl font-bold">{data.users.length}</p></div>
+              <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-4"><p className="text-xs text-[var(--text-muted)]">Approved vendors</p><p className="mt-1 font-mono text-2xl font-bold">{data.vendors.filter((vendor) => vendor.status === 'APPROVED').length}</p></div>
+            </CardContent>
+          </Card>
+          <Card>
+            <CardHeader><CardTitle>Operational status</CardTitle><CardDescription>Configured adapter connectivity</CardDescription></CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] px-4 py-3"><span>Simulation adapter</span><StatusBadge status={data.health.simulation.reachable ? 'APPROVED' : 'FAILED'} /></div>
+              <div className="flex items-center justify-between rounded-xl border border-[var(--border-subtle)] px-4 py-3"><span>Open Payments test adapter</span><StatusBadge status={data.health.realTestIntegration.reachable ? 'APPROVED' : 'PENDING'} /></div>
+              <p className="text-xs text-[var(--text-muted)]">Connectivity is not evidence of a live settlement route. Review the provider registry for declared capabilities.</p>
+            </CardContent>
+          </Card>
+        </section>
+      )}
+
+      {activeTab === 'orders' && (
         <div className="space-y-6">
           <Card>
             <CardHeader>
@@ -934,7 +959,7 @@ export default function AdminPortalPage() {
         </div>
       )}
 
-      {activeTab === 'logs' && (
+      {activeTab === 'verification' && (
         <Card>
           <CardHeader>
             <CardTitle>Payment verification logs</CardTitle>

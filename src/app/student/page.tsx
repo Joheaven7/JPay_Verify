@@ -2,7 +2,7 @@
 
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import {
   ArrowRight,
   Camera,
@@ -73,6 +73,7 @@ interface StudentDashboardData {
 
 export default function StudentPortalPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { t } = useT();
   const { pushToast } = useToast();
   const [data, setData] = useState<StudentDashboardData | null>(null);
@@ -81,11 +82,16 @@ export default function StudentPortalPage() {
   const [manualInput, setManualInput] = useState('');
   const [scannerActive, setScannerActive] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [statusTab, setStatusTab] = useState<'ALL' | 'PAID' | 'PENDING' | 'FAILED'>('ALL');
+  const [statusTab, setStatusTab] = useState<'ALL' | 'PAID' | 'PENDING' | 'FAILED'>(searchParams.get('view') === 'receipts' ? 'PAID' : 'ALL');
   const [searchTerm, setSearchTerm] = useState('');
   const [walletPointer, setWalletPointer] = useState('');
   const [walletSaving, setWalletSaving] = useState(false);
   const scannerRef = useRef<{ stop: () => Promise<void> } | null>(null);
+
+  useEffect(() => {
+    const view = searchParams.get('view');
+    setStatusTab(view === 'receipts' ? 'PAID' : 'ALL');
+  }, [searchParams]);
 
   useEffect(() => {
     fetch('/api/student/dashboard')
@@ -266,7 +272,7 @@ export default function StudentPortalPage() {
   }
 
   return (
-    <div className="space-y-6">
+    <div id="overview" className="space-y-6">
       {/* Header & Student Wallet */}
       <section id="profile" className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-6 lg:flex-row lg:items-center">
         <div>
@@ -306,7 +312,7 @@ export default function StudentPortalPage() {
             />
           </div>
           )}
-          <form onSubmit={connectWallet} className="flex flex-col gap-2 sm:flex-row">
+          <form id="settings" onSubmit={connectWallet} className="flex flex-col gap-2 sm:flex-row">
             <label className="sr-only" htmlFor="student-wallet-pointer">Payment pointer</label>
             <input
               id="student-wallet-pointer"
@@ -484,7 +490,7 @@ export default function StudentPortalPage() {
       </section>
 
       {/* Recent Receipts & Orders */}
-      <Card id="receipts">
+      <Card id="history">
         <CardHeader>
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
@@ -504,7 +510,7 @@ export default function StudentPortalPage() {
                   className="min-h-11 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] pl-10 pr-4 text-xs text-[var(--text-primary)] focus:border-[var(--verified)] focus:outline-none"
                 />
               </div>
-              <div className="flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs">
+              <div id="receipts" className="flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs">
                 {(['ALL', 'PAID', 'PENDING', 'FAILED'] as const).map((tab) => (
                   <button
                     key={tab}
@@ -596,6 +602,13 @@ export default function StudentPortalPage() {
               </tbody>
             </table>
           )}
+        </CardContent>
+      </Card>
+      <Card id="help">
+        <CardHeader><CardTitle>Help & Support</CardTitle><CardDescription>Quick guidance for paying and checking your receipts</CardDescription></CardHeader>
+        <CardContent className="flex flex-col justify-between gap-3 text-sm sm:flex-row sm:items-center">
+          <p className="text-[var(--text-secondary)]">Only continue after your wallet provider shows the payment request. A JPay receipt is marked Paid after the vendor payment is independently verified.</p>
+          <Link href="/#how" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] px-4 text-xs font-semibold hover:bg-[var(--bg-subtle)]">How payment works</Link>
         </CardContent>
       </Card>
     </div>

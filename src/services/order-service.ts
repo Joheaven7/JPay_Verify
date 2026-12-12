@@ -716,8 +716,8 @@ export async function finalizeGnapAndSubmitOutgoing(params: {
     };
   }
 
-  await prisma.$transaction([
-    prisma.authorizationSession.update({
+  await prisma.$transaction(async (tx) => {
+    await tx.authorizationSession.update({
       where: { id: session.id },
       data: {
         status: 'GRANTED',
@@ -725,12 +725,18 @@ export async function finalizeGnapAndSubmitOutgoing(params: {
         accessToken: encryptCredential(continued.accessToken),
         continueToken: null,
       },
-    }),
-    prisma.order.update({
-      where: { id: session.orderId },
+    });
+    // Only one authorization session may advance an order to submission.
+    // Multiple quotes or browser sessions for a public checkout link must not
+    // create multiple provider debits for the same order.
+    const claimedOrder = await tx.order.updateMany({
+      where: { id: session.orderId, status: 'AUTHORIZATION_REQUIRED' },
       data: { status: 'AUTHORIZED' },
-    }),
-    prisma.verificationLog.create({
+    });
+    if (claimedOrder.count !== 1) {
+      throw new Error('This order already has an active or completed payment attempt');
+    }
+    await tx.verificationLog.create({
       data: {
         orderId: session.orderId,
         vendorId: session.order.vendorId,
@@ -738,13 +744,14 @@ export async function finalizeGnapAndSubmitOutgoing(params: {
         status: 'PASS',
         message: 'Student wallet consent granted scoped outgoing-payment access token',
       },
-    }),
-  ]);
+    });
+  });
 
-  await prisma.order.update({
-    where: { id: session.orderId },
+  const processingClaim = await prisma.order.updateMany({
+    where: { id: session.orderId, status: 'AUTHORIZED' },
     data: { status: 'PROCESSING' },
   });
+  if (processingClaim.count !== 1) throw new Error('Payment submission has already been claimed');
 
   const outgoingResp = await adapter.createOutgoingPayment({
     senderWallet: {

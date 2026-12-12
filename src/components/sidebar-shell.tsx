@@ -27,6 +27,7 @@ import { useT } from '@/i18n/use-t';
 import { useToast } from '@/components/ui/toast';
 import { ThemeToggle } from '@/components/ui/theme-toggle';
 import { LanguageSwitcher } from '@/components/ui/language-switcher';
+import { isDashboardNavigationActive } from '@/lib/dashboard-navigation';
 
 interface NavUser {
   id: string;
@@ -44,6 +45,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<NavUser | null>(null);
   const [paymentMode, setPaymentMode] = useState('SIMULATION');
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [activeHash, setActiveHash] = useState('');
   const lastDeniedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -56,6 +58,17 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
       .then((d) => d.activePaymentMode && setPaymentMode(d.activePaymentMode))
       .catch(() => {});
   }, [pathname]);
+
+  useEffect(() => {
+    const syncHash = () => setActiveHash(window.location.hash);
+    syncHash();
+    window.addEventListener('hashchange', syncHash);
+    window.addEventListener('popstate', syncHash);
+    return () => {
+      window.removeEventListener('hashchange', syncHash);
+      window.removeEventListener('popstate', syncHash);
+    };
+  }, [pathname, searchParams]);
 
   useEffect(() => {
     const denied = searchParams.get('denied');
@@ -108,37 +121,53 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
   const role = user?.role;
   const nav = role === 'STUDENT'
     ? [
-        { group: 'MAIN', href: '/student', label: 'Overview', icon: Home, exact: true },
+        { group: 'MAIN', href: '/student#overview', label: 'Overview', icon: Home },
         { group: 'MAIN', href: '/student#wallets', label: 'My Wallets', icon: Wallet },
         { group: 'MAIN', href: '/student#make-payment', label: 'Make a Payment', icon: QrCode },
-        { group: 'MAIN', href: '/student#receipts', label: 'Payment History', icon: CreditCard },
-        { group: 'MAIN', href: '/student#receipts', label: 'My Receipts', icon: Receipt },
+        { group: 'MAIN', href: '/student?view=history#history', label: 'Payment History', icon: CreditCard },
+        { group: 'MAIN', href: '/student?view=receipts#receipts', label: 'My Receipts', icon: Receipt },
         { group: 'ACCOUNT', href: '/student#profile', label: 'My Profile', icon: Users },
-        { group: 'ACCOUNT', href: '/student#wallets', label: 'Settings & Wallets', icon: Settings },
+        { group: 'ACCOUNT', href: '/student#settings', label: 'Settings', icon: Settings },
         { group: 'ACCOUNT', href: '/#how', label: 'Help & Support', icon: HelpCircle },
       ]
     : role === 'VENDOR'
     ? [
-        { group: 'OVERVIEW', href: '/vendor', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+        { group: 'OVERVIEW', href: '/vendor#overview', label: 'Dashboard', icon: LayoutDashboard },
         { group: 'PAYMENT MANAGEMENT', href: '/vendor#orders', label: 'Orders & Requests', icon: CreditCard },
-        { group: 'PAYMENT MANAGEMENT', href: '/vendor#orders', label: 'QR Code Management', icon: QrCode },
+        { group: 'PAYMENT MANAGEMENT', href: '/vendor#qr', label: 'QR Code Management', icon: QrCode },
+        { group: 'PAYMENT MANAGEMENT', href: '/vendor#requests', label: 'Payment Requests', icon: QrCode },
+        { group: 'PAYMENT MANAGEMENT', href: '/vendor#incoming', label: 'Incoming Payments', icon: Activity },
         { group: 'PAYMENT MANAGEMENT', href: '/vendor/counter', label: 'Payment Counter', icon: MonitorSmartphone },
-        { group: 'BUSINESS', href: '/vendor#orders', label: 'Transactions & Reports', icon: Activity },
-        { group: 'ACCOUNT', href: '/vendor', label: 'Business Profile', icon: Store, exact: true },
-        { group: 'ACCOUNT', href: '/#how', label: 'Help & Support', icon: HelpCircle },
+        { group: 'BUSINESS', href: '/vendor#transactions', label: 'Transactions', icon: Activity },
+        { group: 'BUSINESS', href: '/vendor#analytics', label: 'Analytics & Reports', icon: CreditCard },
+        { group: 'BUSINESS', href: '/vendor#profile', label: 'Business Profile', icon: Store },
+        { group: 'ACCOUNT', href: '/vendor#settings', label: 'Settings', icon: Settings },
+        { group: 'ACCOUNT', href: '/vendor#help', label: 'Help & Support', icon: HelpCircle },
       ]
     : role === 'ADMIN'
     ? [
-        { group: 'OVERVIEW', href: '/admin', label: 'Dashboard', icon: LayoutDashboard, exact: true },
+        { group: 'OVERVIEW', href: '/admin?tab=overview', label: 'Dashboard', icon: LayoutDashboard },
         { group: 'USER MANAGEMENT', href: '/admin?tab=users', label: 'All Users', icon: Users },
         { group: 'USER MANAGEMENT', href: '/admin?tab=vendors', label: 'Vendors', icon: Store },
-        { group: 'PAYMENT OPERATIONS', href: '/admin?tab=overview', label: 'Orders & Transactions', icon: CreditCard },
-        { group: 'PAYMENT OPERATIONS', href: '/admin?tab=logs', label: 'Payment Verification', icon: ShieldCheck },
+        { group: 'PAYMENT OPERATIONS', href: '/admin?tab=orders', label: 'Orders & Disputes', icon: CreditCard },
+        { group: 'PAYMENT OPERATIONS', href: '/admin?tab=verification', label: 'Payment Verification', icon: ShieldCheck },
         { group: 'INTEGRATIONS', href: '/admin?tab=providers', label: 'Payment Providers', icon: Activity },
         { group: 'SYSTEM MANAGEMENT', href: '/admin?tab=audit', label: 'Audit Logs', icon: Receipt },
         { group: 'SYSTEM MANAGEMENT', href: '/demo', label: 'Demo Tools', icon: FlaskConical },
       ]
     : [];
+
+  function isNavActive(item: (typeof nav)[number]) {
+    if (!role) return false;
+    return isDashboardNavigationActive({
+      role,
+      pathname,
+      href: item.href,
+      tab: searchParams.get('tab'),
+      view: searchParams.get('view'),
+      hash: activeHash,
+    });
+  }
 
 
   return (
@@ -151,12 +180,11 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
         <nav className="flex-1 space-y-1 overflow-y-auto p-3" aria-label="Main navigation">
           {nav.map((item, index) => {
             const Icon = item.icon;
-            const itemPath = item.href.split(/[?#]/)[0];
-            const active = item.exact ? pathname === itemPath : pathname === itemPath && (itemPath !== '/admin' || searchParams.get('tab') === item.href.split('tab=')[1]);
+            const active = isNavActive(item);
             return (
               <div key={`${item.href}-${item.label}`}>
-                {nav[index - 1]?.group !== item.group && <p className="mb-1 mt-4 px-3.5 text-[10px] font-bold tracking-[0.14em] text-[var(--text-muted)]">{item.group}</p>}
-                <Link href={item.href} className={cn('flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold transition-colors', active ? (role === 'ADMIN' ? 'bg-white/10 text-white' : 'bg-[var(--mint-wash)] text-[var(--verified-text)]') : (role === 'ADMIN' ? 'text-slate-300 hover:bg-white/10 hover:text-white' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'))}>
+                {nav[index - 1]?.group !== item.group && <p className={cn('mb-1 mt-4 px-3.5 text-[10px] font-bold tracking-[0.14em]', role === 'ADMIN' ? 'text-slate-400' : 'text-[var(--text-muted)]')}>{item.group}</p>}
+                <Link href={item.href} aria-current={active ? 'page' : undefined} className={cn('flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold transition-colors', active ? (role === 'ADMIN' ? 'bg-white/10 text-white' : 'bg-[var(--mint-wash)] text-[var(--verified-text)]') : (role === 'ADMIN' ? 'text-slate-300 hover:bg-white/10 hover:text-white' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]'))}>
                   <Icon className="h-4 w-4 shrink-0" />{item.label}
                 </Link>
               </div>
@@ -165,7 +193,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
         </nav>
         <div className={cn('border-t p-4 space-y-3', role === 'ADMIN' ? 'border-white/10' : 'border-[var(--border-subtle)]')}>
           <div className={cn('rounded-2xl border p-3 text-xs', role === 'ADMIN' ? 'border-white/10 bg-white/5' : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)]')}>
-            <p className={role === 'ADMIN' ? 'text-slate-300' : 'text-[var(--text-muted)]'}>{t('trust.mode')}</p>
+                <p className={role === 'ADMIN' ? 'text-slate-300' : 'text-[var(--text-muted)]'}>{t('trust.mode')}</p>
             <p className={cn('mt-1 font-mono font-semibold', role === 'ADMIN' ? 'text-white' : 'text-[var(--text-primary)]')}>{paymentMode}</p>
           </div>
           {user && (
@@ -187,7 +215,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
                 onClick={logout}
                 aria-label={t('nav.signOut')}
                 title={t('nav.signOut')}
-                className="flex min-h-11 min-w-11 items-center justify-center rounded-full text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)] cursor-pointer"
+                className={cn('flex min-h-11 min-w-11 items-center justify-center rounded-full cursor-pointer', role === 'ADMIN' ? 'text-slate-300 hover:bg-white/10 hover:text-white' : 'text-[var(--text-muted)] hover:bg-[var(--bg-subtle)] hover:text-[var(--text-primary)]')}
               >
                 <LogOut className="h-4 w-4" />
               </button>
@@ -227,8 +255,8 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
               onClick={() => setMobileOpen(false)}
               className="absolute inset-0 bg-[var(--ink)]/65"
             />
-            <aside className="relative flex h-full w-72 flex-col justify-between bg-[var(--bg-surface)] p-4">
-              <div>
+            <aside className="relative flex h-full w-72 flex-col bg-[var(--bg-surface)] p-4">
+              <div className="flex min-h-0 flex-1 flex-col">
                 <div className="flex h-14 items-center justify-between px-2">
                   <Link href="/" onClick={() => setMobileOpen(false)} className="flex items-center gap-2">
                     <img src="/jpay-mark.png" alt="" className="h-8 w-8 object-contain" />
@@ -243,15 +271,14 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
                     <X className="h-5 w-5" />
                   </button>
                 </div>
-                <nav className="mt-3 space-y-1 overflow-y-auto">
+                <nav className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto">
                   {nav.map((item, index) => {
                     const Icon = item.icon;
-                    const itemPath = item.href.split(/[?#]/)[0];
-                    const active = item.exact ? pathname === itemPath : pathname === itemPath && (itemPath !== '/admin' || searchParams.get('tab') === item.href.split('tab=')[1]);
+                    const active = isNavActive(item);
                     return (
                       <div key={`${item.href}-${item.label}`}>
                         {nav[index - 1]?.group !== item.group && <p className="mb-1 mt-4 px-3.5 text-[10px] font-bold tracking-[0.14em] text-[var(--text-muted)]">{item.group}</p>}
-                        <Link href={item.href} onClick={() => setMobileOpen(false)} className={cn('flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold', active ? 'bg-[var(--mint-wash)] text-[var(--verified-text)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]')}>
+                        <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setMobileOpen(false)} className={cn('flex min-h-11 items-center gap-3 rounded-xl px-3.5 text-sm font-semibold', active ? 'bg-[var(--mint-wash)] text-[var(--verified-text)]' : 'text-[var(--text-secondary)] hover:bg-[var(--bg-subtle)]')}>
                           <Icon className="h-4 w-4" />{item.label}
                         </Link>
                       </div>
@@ -259,7 +286,7 @@ export function SidebarShell({ children }: { children: React.ReactNode }) {
                   })}
                 </nav>
               </div>
-              <div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
+              <div className="mt-4 space-y-3 border-t border-[var(--border-subtle)] pt-4">
                 <LanguageSwitcher className="w-full" />
                 {user && (
                   <button
