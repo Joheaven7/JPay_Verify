@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { accessDecision, canAccess } from '@/lib/access';
 import { hasPermission } from '@/lib/permissions';
-import { resolveAdminTab } from '@/lib/admin-tabs';
+import { adminRouteFromPath, legacyAdminTabPath } from '@/lib/admin-tabs';
 import { isDashboardNavigationActive } from '@/lib/dashboard-navigation';
 
 describe('role access boundaries', () => {
   it('keeps student pages separate from vendor and admin pages', () => {
     expect(canAccess('STUDENT', '/student')).toBe(true);
+    expect(canAccess('STUDENT', '/student/receipts')).toBe(true);
     expect(canAccess('STUDENT', '/vendor')).toBe(false);
     expect(canAccess('STUDENT', '/admin')).toBe(false);
     expect(hasPermission('STUDENT', 'student:payments:read')).toBe(true);
@@ -15,6 +16,7 @@ describe('role access boundaries', () => {
 
   it('keeps vendor pages separate from administrative operations', () => {
     expect(canAccess('VENDOR', '/vendor/counter')).toBe(true);
+    expect(canAccess('VENDOR', '/vendor/transactions')).toBe(true);
     expect(canAccess('VENDOR', '/admin')).toBe(false);
     expect(hasPermission('VENDOR', 'vendor:orders:manage')).toBe(true);
     expect(hasPermission('VENDOR', 'admin:providers:manage')).toBe(false);
@@ -22,6 +24,7 @@ describe('role access boundaries', () => {
 
   it('keeps administrators within the admin dashboard and denies non-admin actions', () => {
     expect(canAccess('ADMIN', '/admin')).toBe(true);
+    expect(canAccess('ADMIN', '/admin/settings')).toBe(true);
     expect(canAccess('ADMIN', '/student')).toBe(false);
     expect(canAccess('ADMIN', '/vendor')).toBe(false);
     expect(hasPermission('ADMIN', 'admin:settings:manage')).toBe(true);
@@ -35,46 +38,29 @@ describe('role access boundaries', () => {
   });
 });
 
-describe('admin dashboard URL state', () => {
-  it('resolves every supported section from the URL', () => {
-    for (const tab of ['overview', 'users', 'vendors', 'orders', 'verification', 'audit', 'providers']) {
-      expect(resolveAdminTab(tab).tab).toBe(tab);
-      expect(resolveAdminTab(tab).redirectTo).toBeNull();
+describe('admin dashboard routes', () => {
+  it('resolves supported pages from their pathnames', () => {
+    for (const route of ['overview', 'users', 'vendors', 'payments', 'verifications', 'audit', 'providers', 'settings']) {
+      const pathname = route === 'overview' ? '/admin' : `/admin/${route}`;
+      expect(adminRouteFromPath(pathname)).toBe(route);
     }
   });
 
-  it('preserves a default overview and safely canonicalizes legacy or unknown tabs', () => {
-    expect(resolveAdminTab(null)).toEqual({ tab: 'overview', redirectTo: null });
-    expect(resolveAdminTab('logs')).toEqual({ tab: 'verification', redirectTo: '/admin?tab=verification' });
-    expect(resolveAdminTab('unexpected')).toEqual({ tab: 'overview', redirectTo: '/admin?tab=overview' });
+  it('redirects legacy tab URLs to their dedicated pages', () => {
+    expect(legacyAdminTabPath('users')).toBe('/admin/users');
+    expect(legacyAdminTabPath('orders')).toBe('/admin/payments');
+    expect(legacyAdminTabPath('verification')).toBe('/admin/verifications');
+    expect(legacyAdminTabPath('logs')).toBe('/admin/verifications');
+    expect(legacyAdminTabPath('unexpected')).toBe('/admin');
+    expect(legacyAdminTabPath(null)).toBeNull();
   });
 });
 
-describe('role-specific sidebar targets', () => {
-  it('activates the student section from its hash and distinguishes receipt filters', () => {
-    const target = (href: string, hash: string, view: string | null = null) =>
-      isDashboardNavigationActive({ role: 'STUDENT', pathname: '/student', href, tab: null, view, hash });
-    expect(target('/student#make-payment', '#make-payment')).toBe(true);
-    expect(target('/student?view=receipts#receipts', '#receipts', 'receipts')).toBe(true);
-    expect(target('/student?view=history#history', '#receipts', 'receipts')).toBe(false);
-    expect(target('/student#overview', '')).toBe(true);
-  });
-
-  it('activates vendor sections and the separate counter route correctly', () => {
-    const target = (pathname: string, href: string, hash = '') =>
-      isDashboardNavigationActive({ role: 'VENDOR', pathname, href, tab: null, view: null, hash });
-    expect(target('/vendor', '/vendor#qr', '#qr')).toBe(true);
-    expect(target('/vendor', '/vendor#incoming', '#qr')).toBe(false);
-    expect(target('/vendor/counter', '/vendor/counter')).toBe(true);
-    expect(target('/vendor', '/vendor/counter')).toBe(false);
-  });
-
-  it('uses the selected admin tab for its active item, including demo route', () => {
-    const target = (pathname: string, href: string, tab: string | null) =>
-      isDashboardNavigationActive({ role: 'ADMIN', pathname, href, tab, view: null, hash: '' });
-    expect(target('/admin', '/admin?tab=users', 'users')).toBe(true);
-    expect(target('/admin', '/admin?tab=orders', 'users')).toBe(false);
-    expect(target('/admin', '/admin?tab=overview', null)).toBe(true);
-    expect(target('/demo', '/demo', null)).toBe(true);
+describe('dedicated dashboard navigation URLs', () => {
+  it('marks only the current role root or matching nested page active', () => {
+    expect(isDashboardNavigationActive({ pathname: '/vendor/orders', href: '/vendor', roleRoot: '/vendor' })).toBe(false);
+    expect(isDashboardNavigationActive({ pathname: '/vendor/orders', href: '/vendor/orders', roleRoot: '/vendor' })).toBe(true);
+    expect(isDashboardNavigationActive({ pathname: '/admin/users/42', href: '/admin/users', roleRoot: '/admin' })).toBe(true);
+    expect(isDashboardNavigationActive({ pathname: '/student/receipts', href: '/student/transactions', roleRoot: '/student' })).toBe(false);
   });
 });

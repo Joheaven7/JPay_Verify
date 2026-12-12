@@ -22,7 +22,15 @@ export async function GET(
               settlementLabel: true,
               wallets: {
                 where: { isPrimary: true },
-                include: { walletAddress: true },
+                select: {
+                  walletAddress: {
+                    select: {
+                      paymentPointer: true,
+                      providerName: true,
+                      assetCode: true,
+                    },
+                  },
+                },
               },
             },
           },
@@ -42,22 +50,52 @@ export async function GET(
           quotes: {
             orderBy: { createdAt: 'desc' },
             take: 1,
-            include: { senderWallet: true },
-          },
-          authorizationSessions: {
-            orderBy: { createdAt: 'desc' },
-            take: 1,
-          },
-          outgoingPayments: {
-            orderBy: { createdAt: 'desc' },
-            take: 1,
+            select: {
+              id: true,
+              openPaymentsQuoteId: true,
+              debitAmountMinor: true,
+              debitAssetCode: true,
+              debitAssetScale: true,
+              receiveAmountMinor: true,
+              receiveAssetCode: true,
+              receiveAssetScale: true,
+              feeAmountMinor: true,
+              exchangeRateDisplay: true,
+              expiresAt: true,
+              status: true,
+              senderWallet: {
+                select: {
+                  paymentPointer: true,
+                  providerName: true,
+                },
+              },
+            },
           },
           verificationAttempts: {
             orderBy: { createdAt: 'desc' },
             take: 5,
+            select: {
+              id: true,
+              outcome: true,
+              observedAmountMinor: true,
+              expectedAmountMinor: true,
+              vendorMatched: true,
+              resourceMatched: true,
+              notPreviouslyConsumed: true,
+              notExpired: true,
+              incomingCompleted: true,
+              createdAt: true,
+            },
           },
           verificationLogs: {
             orderBy: { createdAt: 'asc' },
+            select: {
+              id: true,
+              step: true,
+              status: true,
+              message: true,
+              createdAt: true,
+            },
           },
         },
       },
@@ -71,13 +109,11 @@ export async function GET(
     );
   }
 
-  // Increment scan count non-blockingly
   await prisma.paymentRequest.update({
     where: { id: paymentRequest.id },
     data: { scanCount: { increment: 1 } },
   });
 
-  // Auto-mark expired if past deadline and not terminal
   if (
     paymentRequest.order.expiresAt.getTime() <= Date.now() &&
     paymentRequest.order.status !== 'PAID' &&

@@ -16,8 +16,27 @@ export async function GET(
       where: { id },
       include: {
         vendor: {
-          include: {
-            wallets: { include: { walletAddress: true } },
+          select: {
+            id: true,
+            businessName: true,
+            category: true,
+            campusLocation: true,
+            status: true,
+            settlementLabel: true,
+            wallets: {
+              select: {
+                isPrimary: true,
+                walletAddress: {
+                  select: {
+                    paymentPointer: true,
+                    walletAddressUrl: true,
+                    providerName: true,
+                    assetCode: true,
+                    assetScale: true,
+                  },
+                },
+              },
+            },
           },
         },
         studentUser: {
@@ -25,14 +44,101 @@ export async function GET(
             id: true,
             fullName: true,
             email: true,
-            studentProfile: true,
+            studentProfile: {
+              select: {
+                studentIdNumber: true,
+                department: true,
+                campus: true,
+              },
+            },
           },
         },
-        paymentRequests: { orderBy: { createdAt: 'desc' } },
-        incomingPayments: { include: { walletAddress: true } },
-        quotes: { orderBy: { createdAt: 'desc' }, include: { senderWallet: true } },
-        outgoingPayments: { orderBy: { createdAt: 'desc' } },
-        authorizationSessions: { orderBy: { createdAt: 'desc' } },
+        paymentRequests: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            token: true,
+            paymentUrl: true,
+            expiresAt: true,
+            isActive: true,
+            scanCount: true,
+            createdAt: true,
+          },
+        },
+        incomingPayments: {
+          select: {
+            id: true,
+            openPaymentsResourceId: true,
+            resourceServerUrl: true,
+            incomingAmountMinor: true,
+            receivedAmountMinor: true,
+            assetCode: true,
+            assetScale: true,
+            completed: true,
+            expiresAt: true,
+            externalRef: true,
+            lastCheckedAt: true,
+            createdAt: true,
+            walletAddress: {
+              select: {
+                paymentPointer: true,
+                providerName: true,
+              },
+            },
+          },
+        },
+        quotes: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            openPaymentsQuoteId: true,
+            debitAmountMinor: true,
+            debitAssetCode: true,
+            debitAssetScale: true,
+            receiveAmountMinor: true,
+            receiveAssetCode: true,
+            receiveAssetScale: true,
+            feeAmountMinor: true,
+            exchangeRateDisplay: true,
+            expiresAt: true,
+            status: true,
+            createdAt: true,
+            senderWallet: {
+              select: {
+                paymentPointer: true,
+                providerName: true,
+              },
+            },
+          },
+        },
+        outgoingPayments: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            openPaymentsResourceId: true,
+            debitAmountMinor: true,
+            sentAmountMinor: true,
+            debitAssetCode: true,
+            debitAssetScale: true,
+            receiveAmountMinor: true,
+            receiveAssetCode: true,
+            receiveAssetScale: true,
+            status: true,
+            failed: true,
+            failureReason: true,
+            createdAt: true,
+          },
+        },
+        authorizationSessions: {
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            authServerUrl: true,
+            status: true,
+            expiresAt: true,
+            createdAt: true,
+          },
+        },
         verificationAttempts: { orderBy: { createdAt: 'desc' } },
         verificationLogs: { orderBy: { createdAt: 'asc' } },
       },
@@ -49,10 +155,7 @@ export async function GET(
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    if (
-      user.role === 'STUDENT' &&
-      order.studentUserId !== user.id
-    ) {
+    if (user.role === 'STUDENT' && order.studentUserId !== user.id) {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 

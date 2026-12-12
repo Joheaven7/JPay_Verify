@@ -4,23 +4,26 @@ export type Permission =
   | 'student:dashboard:read'
   | 'student:wallets:manage'
   | 'student:payments:read'
+  | 'student:reports:read'
   | 'vendor:dashboard:read'
   | 'vendor:orders:manage'
   | 'vendor:payments:read'
   | 'vendor:qr:manage'
+  | 'vendor:reports:read'
   | 'admin:dashboard:read'
   | 'admin:payments:monitor'
   | 'admin:providers:manage'
   | 'admin:users:manage'
   | 'admin:settings:manage'
+  | 'admin:reports:read'
   | 'demo:run';
 
 const ROLE_PERMISSIONS: Record<SessionRole, readonly Permission[]> = {
-  STUDENT: ['student:dashboard:read', 'student:wallets:manage', 'student:payments:read'],
-  VENDOR: ['vendor:dashboard:read', 'vendor:orders:manage', 'vendor:payments:read', 'vendor:qr:manage'],
+  STUDENT: ['student:dashboard:read', 'student:wallets:manage', 'student:payments:read', 'student:reports:read'],
+  VENDOR: ['vendor:dashboard:read', 'vendor:orders:manage', 'vendor:payments:read', 'vendor:qr:manage', 'vendor:reports:read'],
   ADMIN: [
     'admin:dashboard:read', 'admin:payments:monitor', 'admin:providers:manage',
-    'admin:users:manage', 'admin:settings:manage', 'demo:run',
+    'admin:users:manage', 'admin:settings:manage', 'admin:reports:read', 'demo:run',
   ],
 };
 

@@ -1,23 +1,36 @@
-export const ADMIN_TABS = [
+export const ADMIN_ROUTES = [
   'overview',
   'users',
   'vendors',
-  'orders',
-  'verification',
+  'payments',
+  'verifications',
   'audit',
   'providers',
+  'settings',
 ] as const;
 
-export type AdminTab = (typeof ADMIN_TABS)[number];
+export type AdminRoute = (typeof ADMIN_ROUTES)[number];
 
-export function resolveAdminTab(value: string | null): {
-  tab: AdminTab;
-  redirectTo: string | null;
-} {
-  if (value === null) return { tab: 'overview', redirectTo: null };
-  if (value === 'logs') return { tab: 'verification', redirectTo: '/admin?tab=verification' };
-  if ((ADMIN_TABS as readonly string[]).includes(value)) {
-    return { tab: value as AdminTab, redirectTo: null };
-  }
-  return { tab: 'overview', redirectTo: '/admin?tab=overview' };
+const LEGACY_TABS: Record<string, AdminRoute> = {
+  overview: 'overview',
+  users: 'users',
+  vendors: 'vendors',
+  orders: 'payments',
+  verification: 'verifications',
+  logs: 'verifications',
+  audit: 'audit',
+  providers: 'providers',
+};
+
+export function adminRouteFromPath(pathname: string): AdminRoute {
+  const segment = pathname.split('/').filter(Boolean)[1];
+  return ADMIN_ROUTES.includes(segment as AdminRoute)
+    ? (segment as AdminRoute)
+    : 'overview';
+}
+
+export function legacyAdminTabPath(value: string | null): string | null {
+  if (value === null) return null;
+  const route = LEGACY_TABS[value];
+  return route ? (route === 'overview' ? '/admin' : `/admin/${route}`) : '/admin';
 }

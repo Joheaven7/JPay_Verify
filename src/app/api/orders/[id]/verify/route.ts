@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { assertSameOrigin, getAuthenticatedUser, getRequestMeta } from '@/lib/auth';
-import { validatePaymentCapability } from '@/lib/guest-checkout';
+import { assertSameOrigin, getRequestMeta, requireAuth } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { SimulationScenario } from '@/services/open-payments/types';
 import { verifyOrderPayment } from '@/services/verification-engine';
@@ -11,6 +10,7 @@ export async function POST(
 ) {
   try {
     await assertSameOrigin(req);
+    const user = await requireAuth(req);
     const { id } = await context.params;
     const meta = await getRequestMeta(req);
 
@@ -19,13 +19,8 @@ export async function POST(
       return NextResponse.json({ error: 'Order not found' }, { status: 404 });
     }
 
-    const body = await req.json().catch(() => ({}));
-    const user = await getAuthenticatedUser(req);
-    const guestCapability = await validatePaymentCapability(body?.paymentRequestToken, id);
-    if (!user && !guestCapability) return NextResponse.json({ error: 'Authentication or valid payment link required' }, { status: 401 });
-
     if (
-      user?.role === 'VENDOR' &&
+      user.role === 'VENDOR' &&
       !user.vendors.some((v) => v.id === order.vendorId)
     ) {
       return NextResponse.json(
@@ -33,17 +28,22 @@ export async function POST(
         { status: 403 }
       );
     }
-    if (user?.role === 'STUDENT' && order.studentUserId && order.studentUserId !== user.id && !guestCapability) {
-      return NextResponse.json({ error: 'Forbidden: order is not associated with this student' }, { status: 403 });
+
+    if (user.role === 'STUDENT' && order.studentUserId !== user.id) {
+      return NextResponse.json(
+        { error: 'Forbidden: order belongs to another student' },
+        { status: 403 }
+      );
     }
 
+    const body = await req.json().catch(() => ({}));
     const scenario = body?.scenario as SimulationScenario | undefined;
 
     const result = await verifyOrderPayment({
       orderId: id,
       triggerSource: 'MANUAL',
-      actorUserId: user?.id,
-      actorRole: user?.role ?? 'GUEST',
+      actorUserId: user.id,
+      actorRole: user.role,
       scenario,
       ipAddress: meta.ipAddress,
       userAgent: meta.userAgent,

@@ -1,27 +1,28 @@
 'use client';
 
-import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
+  BarChart3,
   Camera,
   CameraOff,
   CheckCircle2,
   Clock,
+  CreditCard,
   QrCode,
   Receipt,
-  Search,
-  Wallet,
+  Store,
+  XCircle,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { CopyButton } from '@/components/ui/copy-button';
 import { DashboardSkeleton, EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { StatusBadge } from '@/components/ui/status-badge';
 import { useToast } from '@/components/ui/toast';
-import { useT } from '@/i18n/use-t';
 import { formatMinorString } from '@/lib/utils';
 
 interface StudentOrder {
@@ -31,15 +32,11 @@ interface StudentOrder {
   displayAmountMinor: string;
   displayCurrency: string;
   displayScale: number;
-  settlementAmountMinor: string;
-  settlementAssetCode: string;
-  settlementAssetScale: number;
   status: string;
   paidAt: string | null;
   createdAt: string;
   vendor: { businessName: string; campusLocation: string };
   paymentRequests: Array<{ token: string }>;
-  incomingPayments: Array<{ openPaymentsResourceId: string }>;
 }
 
 interface StudentDashboardData {
@@ -54,7 +51,6 @@ interface StudentDashboardData {
       defaultWallet?: {
         paymentPointer: string;
         providerName: string;
-        assetCode: string;
       };
     };
   };
@@ -66,15 +62,13 @@ interface StudentDashboardData {
     displayAmountMinor: string;
     displayCurrency: string;
     displayScale: number;
-    vendor: { businessName: string; campusLocation: string };
+    vendor: { businessName: string };
     paymentRequests: Array<{ token: string }>;
   }>;
 }
 
-export default function StudentPortalPage() {
+export default function StudentOverviewPage() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const { t } = useT();
   const { pushToast } = useToast();
   const [data, setData] = useState<StudentDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -82,28 +76,19 @@ export default function StudentPortalPage() {
   const [manualInput, setManualInput] = useState('');
   const [scannerActive, setScannerActive] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
-  const [statusTab, setStatusTab] = useState<'ALL' | 'PAID' | 'PENDING' | 'FAILED'>(searchParams.get('view') === 'receipts' ? 'PAID' : 'ALL');
-  const [searchTerm, setSearchTerm] = useState('');
-  const [walletPointer, setWalletPointer] = useState('');
-  const [walletSaving, setWalletSaving] = useState(false);
   const scannerRef = useRef<{ stop: () => Promise<void> } | null>(null);
-
-  useEffect(() => {
-    const view = searchParams.get('view');
-    setStatusTab(view === 'receipts' ? 'PAID' : 'ALL');
-  }, [searchParams]);
 
   useEffect(() => {
     fetch('/api/student/dashboard')
       .then(async (r) => {
         const json = await r.json();
         if (!r.ok) {
-          setError(json.error || 'Could not load student portal. Sign in with a Student account.');
+          setError(json.error || 'Could not load student overview.');
           return;
         }
         setData(json);
       })
-      .catch(() => setError('Network error while loading your student dashboard. Refresh to retry.'))
+      .catch(() => setError('Network error loading student overview.'))
       .finally(() => setLoading(false));
 
     return () => {
@@ -112,126 +97,77 @@ export default function StudentPortalPage() {
   }, []);
 
   const stats = useMemo(() => {
-    if (!data) return { paidCount: 0, paidEtbMinor: '0', pendingCount: 0 };
-    let paidCount = 0;
+    if (!data) return { total: 0, paid: 0, pending: 0, failed: 0, paidEtbMinor: '0' };
+    let paid = 0;
+    let pending = 0;
+    let failed = 0;
     let paidEtb = 0n;
-    let pendingCount = 0;
     for (const o of data.orders) {
       if (o.status === 'PAID') {
-        paidCount += 1;
+        paid += 1;
         paidEtb += BigInt(o.displayAmountMinor || 0);
       } else if (
-        ['AWAITING_PAYMENT', 'AUTHORIZATION_REQUIRED', 'PAYMENT_PENDING', 'PROCESSING'].includes(
+        ['CREATED', 'AWAITING_PAYMENT', 'AUTHORIZATION_REQUIRED', 'AUTHORIZED', 'PAYMENT_PENDING', 'PROCESSING'].includes(
           o.status
         )
       ) {
-        pendingCount += 1;
+        pending += 1;
+      } else {
+        failed += 1;
       }
     }
-    return { paidCount, paidEtbMinor: paidEtb.toString(), pendingCount };
+    return {
+      total: data.orders.length,
+      paid,
+      pending,
+      failed,
+      paidEtbMinor: paidEtb.toString(),
+    };
   }, [data]);
 
-  async function connectWallet(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setWalletSaving(true);
-    try {
-      const response = await fetch('/api/student/wallet', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paymentPointer: walletPointer }),
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not connect wallet');
-      pushToast({ title: 'Wallet address connected. Provider authorization is still required for each payment.', tone: 'success' });
-      setWalletPointer('');
-      const refreshed = await fetch('/api/student/dashboard');
-      if (refreshed.ok) setData(await refreshed.json());
-    } catch (err) {
-      pushToast({ title: err instanceof Error ? err.message : 'Could not connect wallet', tone: 'error' });
-    } finally {
-      setWalletSaving(false);
-    }
-  }
-
-  const filteredOrders = useMemo(() => {
-    if (!data) return [];
-    return data.orders.filter((o) => {
-      if (statusTab === 'PAID' && o.status !== 'PAID') return false;
-      if (
-        statusTab === 'PENDING' &&
-        !['AWAITING_PAYMENT', 'AUTHORIZATION_REQUIRED', 'AUTHORIZED', 'PAYMENT_PENDING', 'PROCESSING', 'NOT_CONFIRMED'].includes(
-          o.status
-        )
-      ) {
-        return false;
-      }
-      if (
-        statusTab === 'FAILED' &&
-        !['DECLINED', 'FAILED', 'EXPIRED', 'PARTIAL'].includes(o.status)
-      ) {
-        return false;
-      }
-      if (searchTerm.trim()) {
-        const q = searchTerm.toLowerCase();
-        return (
-          o.orderReference.toLowerCase().includes(q) ||
-          o.title.toLowerCase().includes(q) ||
-          o.vendor.businessName.toLowerCase().includes(q)
-        );
-      }
-      return true;
-    });
-  }, [data, statusTab, searchTerm]);
-
-  function navigateToPaymentTarget(raw: string) {
+  function openPayLink(raw: string) {
     const trimmed = raw.trim();
     if (!trimmed) {
-      pushToast({
-        title: 'No payment link entered.',
-        actionHint: 'Paste a /pay/... link or token from the vendor.',
-        tone: 'warning',
-      });
+      pushToast({ title: 'Enter a checkout link or token.', tone: 'warning' });
       return;
     }
     try {
       if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
         const url = new URL(trimmed);
-        const match = url.pathname.match(/\/pay\/([^/]+)/);
-        if (match?.[1]) {
-          router.push(`/pay/${match[1]}`);
+        const m = url.pathname.match(/\/pay\/([^/]+)/);
+        if (m?.[1]) {
+          router.push(`/pay/${m[1]}`);
           return;
         }
       }
     } catch {
       // treat as token
     }
-    const cleaned = trimmed.replace(/^.*\/pay\//, '');
-    router.push(`/pay/${cleaned}`);
+    router.push(`/pay/${trimmed.replace(/^.*\/pay\//, '')}`);
   }
 
-  async function toggleCameraScanner() {
+  async function toggleScanner() {
     if (scannerActive) {
       await scannerRef.current?.stop().catch(() => {});
       scannerRef.current = null;
       setScannerActive(false);
       return;
     }
-
     setScanError(null);
     try {
       const { Html5Qrcode } = await import('html5-qrcode');
       setScannerActive(true);
       window.setTimeout(async () => {
         try {
-          const qr = new Html5Qrcode('student-qr-reader');
+          const qr = new Html5Qrcode('student-overview-qr');
           scannerRef.current = qr;
           await qr.start(
             { facingMode: 'environment' },
             { fps: 10, qrbox: { width: 220, height: 220 } },
-            (decodedText) => {
+            (text) => {
               qr.stop().catch(() => {});
               setScannerActive(false);
-              navigateToPaymentTarget(decodedText);
+              openPayLink(text);
             },
             () => {}
           );
@@ -239,13 +175,13 @@ export default function StudentPortalPage() {
           setScannerActive(false);
           setScanError(
             err instanceof Error
-              ? `Camera unavailable: ${err.message}. Paste the payment link below instead.`
-              : 'Camera permission unavailable. Paste the payment link below instead.'
+              ? `Camera unavailable: ${err.message}. Paste the checkout link below.`
+              : 'Camera permission unavailable. Paste the checkout link below.'
           );
         }
       }, 100);
     } catch {
-      setScanError('QR scanner failed to start. Paste the payment link below instead.');
+      setScanError('QR scanner failed to start.');
     }
   }
 
@@ -253,206 +189,190 @@ export default function StudentPortalPage() {
 
   if (error || !data) {
     return (
-      <div className="mx-auto max-w-lg">
-        <EmptyState
-          icon={<QrCode className="h-6 w-6" />}
-          title="Student access required"
-          description={error || 'Sign in with a Student account to scan and pay campus orders.'}
-          action={
-            <Link
-              href="/login"
-              className="inline-flex min-h-11 items-center rounded-full bg-[var(--verified)] px-5 text-xs font-bold text-white"
-            >
-              {t('nav.signIn')}
-            </Link>
-          }
-        />
-      </div>
+      <EmptyState
+        icon={<QrCode className="h-6 w-6" />}
+        title="Student access required"
+        description={error || 'Sign in with a Student account.'}
+        action={
+          <Link href="/login" className="inline-flex min-h-11 items-center rounded-full bg-[var(--verified)] px-5 text-xs font-bold text-white">
+            Sign in
+          </Link>
+        }
+      />
     );
   }
 
   return (
-    <div id="overview" className="space-y-6">
-      {/* Header & Student Wallet */}
-      <section id="profile" className="flex flex-col justify-between gap-4 border-b border-[var(--border-subtle)] pb-6 lg:flex-row lg:items-center">
-        <div>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-2xl font-bold tracking-tight sm:text-3xl">
-              {data.student.fullName}
-            </h1>
-            <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-xs font-semibold text-[var(--text-secondary)]">
-              {data.student.profile?.studentIdNumber || 'JU STUDENT'}
-            </span>
-          </div>
-          <p className="mt-1 text-xs text-[var(--text-muted)] sm:text-sm">
-            {data.student.profile?.department} · {data.student.profile?.campus}
-          </p>
-        </div>
+    <div className="space-y-6">
+      <PageHeader
+        title={`Welcome, ${data.student.fullName}`}
+        description={`${data.student.profile?.department || 'Student'} · ${data.student.profile?.campus || 'Jimma University'}`}
+        badges={
+          <span className="rounded-full border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1 font-mono text-xs font-semibold">
+            {data.student.profile?.studentIdNumber || 'STUDENT'}
+          </span>
+        }
+        actions={
+          <>
+            <Link
+              href="/student/vendors"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 text-xs font-bold hover:bg-[var(--bg-subtle)]"
+            >
+              <Store className="h-4 w-4" />
+              Discover Vendors
+            </Link>
+            <Link
+              href="/student/reports"
+              className="inline-flex min-h-11 items-center gap-2 rounded-full bg-[var(--verified)] px-4 text-xs font-bold text-white hover:bg-[var(--verified-hover)]"
+            >
+              <BarChart3 className="h-4 w-4" />
+              Payment Reports
+            </Link>
+          </>
+        }
+      />
 
-        <div id="wallets" className="w-full max-w-xl space-y-2 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-3 text-xs lg:w-auto">
-          {data.student.profile?.defaultWallet && (
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--mint-wash)] text-[var(--verified-text)]">
-                <Wallet className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <div className="min-w-0">
-                <p className="truncate font-mono font-semibold text-[var(--text-primary)] max-w-[240px]">
-                  {data.student.profile.defaultWallet.paymentPointer}
-                </p>
-                <p className="text-[11px] text-[var(--text-muted)]">
-                  {data.student.profile.defaultWallet.providerName}
-                </p>
-              </div>
-            </div>
-            <CopyButton
-              value={data.student.profile.defaultWallet.paymentPointer}
-              label="Copy"
-              toastMessage="Wallet pointer copied."
-            />
-          </div>
-          )}
-          <form id="settings" onSubmit={connectWallet} className="flex flex-col gap-2 sm:flex-row">
-            <label className="sr-only" htmlFor="student-wallet-pointer">Payment pointer</label>
-            <input
-              id="student-wallet-pointer"
-              value={walletPointer}
-              onChange={(event) => setWalletPointer(event.target.value)}
-              placeholder="$wallet.example/alice"
-              className="min-h-10 min-w-0 flex-1 rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 font-mono text-xs"
-              required
-            />
-            <Button type="submit" size="sm" disabled={walletSaving}>
-              {walletSaving ? 'Connecting…' : 'Connect wallet'}
-            </Button>
-          </form>
-          <p className="text-[10px] text-[var(--text-muted)]">Discovery links the address to this account. Your wallet provider must separately authorize each payment.</p>
-        </div>
+      {/* Real DB KPI Summary Cards */}
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <StatCard
+          label="Total payments"
+          value={stats.total}
+          subtext="All payment requests associated with you"
+          icon={<CreditCard className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Successful payments"
+          value={stats.paid}
+          subtext={`Verified spend: ${formatMinorString(stats.paidEtbMinor, 'ETB', 2)}`}
+          tone="success"
+          icon={<CheckCircle2 className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Pending payments"
+          value={stats.pending}
+          subtext="Awaiting consent or verification"
+          tone="warning"
+          icon={<Clock className="h-5 w-5" />}
+        />
+        <StatCard
+          label="Failed / expired"
+          value={stats.failed}
+          subtext="Declined, partial, or expired"
+          tone="danger"
+          icon={<XCircle className="h-5 w-5" />}
+        />
       </section>
 
-      {/* Primary Action: Large Scan-to-Pay Panel */}
-      <section id="make-payment" className="grid gap-6 lg:grid-cols-12">
-        <div className="rounded-[28px] bg-[var(--ink)] p-6 text-[var(--on-ink)] shadow-[var(--shadow-lift)] sm:p-8 lg:col-span-6">
+      {/* Scanner Quick Action + Quick Navigation */}
+      <section className="grid gap-6 lg:grid-cols-12">
+        <div className="rounded-[28px] bg-[var(--ink)] p-6 text-[var(--on-ink)] shadow-[var(--shadow-lift)] lg:col-span-6">
           <p className="text-xs font-bold uppercase tracking-wider text-[var(--seal-gold)]">
-            Primary action
+            Start payment
           </p>
-          <h2 className="mt-2 font-display text-3xl font-bold">Scan to pay</h2>
-          <p className="mt-2 text-sm text-[var(--on-ink-secondary)]">
-            Scan the vendor&apos;s counter QR or paste the checkout link. Your receipt only turns Paid after the vendor wallet confirms.
+          <h2 className="mt-1.5 font-display text-2xl font-bold">Scan vendor QR</h2>
+          <p className="mt-1.5 text-xs text-[var(--on-ink-secondary)]">
+            Scan a merchant QR at the counter or paste a checkout link. Orders only become Paid after independent verification.
           </p>
-
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          <div className="mt-4 flex flex-wrap items-center gap-3">
             <Button
               type="button"
-              size="lg"
               variant={scannerActive ? 'danger' : 'primary'}
-              onClick={toggleCameraScanner}
-              className="w-full sm:w-auto"
+              onClick={toggleScanner}
             >
               {scannerActive ? (
                 <>
-                  <CameraOff className="h-5 w-5" aria-hidden="true" /> Stop camera
+                  <CameraOff className="h-4 w-4" /> Stop camera
                 </>
               ) : (
                 <>
-                  <Camera className="h-5 w-5" aria-hidden="true" /> Scan vendor QR
+                  <Camera className="h-4 w-4" /> Open QR scanner
                 </>
               )}
             </Button>
-            <span className="text-xs text-[var(--on-ink-muted)]">
-              Works with phone or laptop cameras
-            </span>
-          </div>
-
-          {scannerActive && (
-            <div className="mt-4 overflow-hidden rounded-2xl border-2 border-[var(--verified)] bg-black p-1">
-              <div id="student-qr-reader" className="overflow-hidden rounded-xl" />
-            </div>
-          )}
-
-          {scanError && (
-            <div
-              role="alert"
-              className="mt-4 rounded-2xl border border-[var(--amber-border)] bg-[var(--amber-soft)] px-4 py-3 text-xs font-semibold text-[var(--amber-text)]"
+            <Link
+              href="/student/wallets"
+              className="inline-flex min-h-11 items-center rounded-full border border-white/25 px-4 text-xs font-bold text-white hover:bg-white/10"
             >
-              {scanError}
+              Manage wallets
+            </Link>
+          </div>
+          {scannerActive && (
+            <div className="mt-4 overflow-hidden rounded-2xl border border-[var(--verified)] bg-black p-1">
+              <div id="student-overview-qr" />
             </div>
           )}
-
+          {scanError && (
+            <p role="alert" className="mt-3 rounded-2xl bg-[var(--amber-soft)] px-3.5 py-2.5 text-xs font-semibold text-[var(--amber-text)]">
+              {scanError}
+            </p>
+          )}
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              navigateToPaymentTarget(manualInput);
+              openPayLink(manualInput);
             }}
-            className="mt-6 border-t border-white/15 pt-5"
+            className="mt-5 flex gap-2 border-t border-white/15 pt-4"
           >
-            <label htmlFor="manual-pay-link" className="mb-2 block text-xs font-semibold text-[var(--on-ink-secondary)]">
-              Or paste payment link / token
-            </label>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <input
-                id="manual-pay-link"
-                value={manualInput}
-                onChange={(e) => setManualInput(e.target.value)}
-                placeholder="Paste /pay/... link or token"
-                className="min-h-11 flex-1 rounded-full border border-white/20 bg-white/10 px-4 text-sm text-white placeholder:text-white/50 focus:border-[var(--seal-gold)] focus:outline-none"
-              />
-              <Button type="submit" variant="gold" size="md">
-                Open
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
+            <input
+              value={manualInput}
+              onChange={(e) => setManualInput(e.target.value)}
+              placeholder="Paste /pay/... link or token"
+              aria-label="Payment link or token"
+              className="min-h-11 flex-1 rounded-full border border-white/20 bg-white/10 px-4 text-xs text-white placeholder:text-white/50 focus:outline-none"
+            />
+            <Button type="submit" variant="gold" size="sm">
+              Open
+            </Button>
           </form>
         </div>
 
-        {/* Open Orders Ready to Pay */}
+        {/* Open Campus Requests */}
         <Card className="lg:col-span-6">
           <CardHeader>
-            <CardTitle>Open campus orders</CardTitle>
-            <CardDescription>
-              Live unpaid orders waiting at campus counters
-            </CardDescription>
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <CardTitle>Open campus requests</CardTitle>
+                <CardDescription>Live unpaid orders from approved campus vendors</CardDescription>
+              </div>
+              <Link href="/student/vendors" className="text-xs font-bold text-[var(--verified-text)] hover:underline">
+                All vendors →
+              </Link>
+            </div>
           </CardHeader>
           <CardContent className="p-0">
             {data.openRequests.length === 0 ? (
               <div className="p-6">
                 <EmptyState
                   icon={<QrCode className="h-5 w-5" />}
-                  title="No open orders right now"
-                  description="Ask a vendor to create an order and show their QR code."
+                  title="No open requests right now"
+                  description="Browse approved campus vendors or scan a counter QR."
+                  action={
+                    <Link href="/student/vendors" className="inline-flex min-h-10 items-center rounded-full bg-[var(--verified)] px-4 text-xs font-bold text-white">
+                      Discover vendors
+                    </Link>
+                  }
                 />
               </div>
             ) : (
-              <div className="max-h-[360px] divide-y divide-[var(--border-subtle)] overflow-y-auto">
-                {data.openRequests.map((req) => (
-                  <div
-                    key={req.id}
-                    className="flex items-center justify-between gap-3 px-6 py-4 hover:bg-[var(--bg-subtle)] transition-colors"
-                  >
+              <div className="max-h-72 divide-y divide-[var(--border-subtle)] overflow-y-auto">
+                {data.openRequests.slice(0, 5).map((req) => (
+                  <div key={req.id} className="flex items-center justify-between gap-3 px-6 py-3.5">
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-bold text-[var(--text-primary)]">
-                        {req.title}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-[var(--text-muted)]">
-                        {req.vendor.businessName} ·{' '}
-                        <span className="font-mono">{req.orderReference}</span>
+                      <p className="truncate text-sm font-bold">{req.title}</p>
+                      <p className="truncate text-xs text-[var(--text-muted)]">
+                        {req.vendor.businessName} · <span className="font-mono">{req.orderReference}</span>
                       </p>
                     </div>
                     <div className="flex shrink-0 items-center gap-3">
-                      <span className="font-mono text-sm font-bold tabular-nums text-[var(--text-primary)]">
-                        {formatMinorString(
-                          req.displayAmountMinor,
-                          req.displayCurrency,
-                          req.displayScale
-                        )}
+                      <span className="font-mono text-xs font-bold">
+                        {formatMinorString(req.displayAmountMinor, req.displayCurrency, req.displayScale)}
                       </span>
                       {req.paymentRequests[0] && (
                         <Link
                           href={`/pay/${req.paymentRequests[0].token}`}
-                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--verified)] px-4 text-xs font-bold text-white hover:bg-[var(--verified-hover)]"
+                          className="inline-flex min-h-10 items-center gap-1 rounded-full bg-[var(--verified)] px-3.5 text-xs font-bold text-white"
                         >
-                          Pay
-                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                          Pay <ArrowRight className="h-3.5 w-3.5" />
                         </Link>
                       )}
                     </div>
@@ -464,151 +384,70 @@ export default function StudentPortalPage() {
         </Card>
       </section>
 
-      {/* Metrics Row */}
-      <section className="grid gap-4 sm:grid-cols-3">
-        <StatCard
-          label="Verified spend"
-          value={formatMinorString(stats.paidEtbMinor, 'ETB', 2)}
-          subtext={`${stats.paidCount} confirmed receipt${stats.paidCount === 1 ? '' : 's'}`}
-          tone="success"
-          icon={<CheckCircle2 className="h-5 w-5" />}
-        />
-        <StatCard
-          label="In-progress orders"
-          value={stats.pendingCount}
-          subtext="Waiting for consent or vendor confirmation"
-          tone="warning"
-          icon={<Clock className="h-5 w-5" />}
-        />
-        <StatCard
-          label="Open counter requests"
-          value={data.openRequests.length}
-          subtext="Active QR codes ready to scan"
-          tone="info"
-          icon={<QrCode className="h-5 w-5" />}
-        />
-      </section>
-
-      {/* Recent Receipts & Orders */}
-      <Card id="history">
+      {/* Recent Transactions Table */}
+      <Card>
         <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <CardTitle>Recent orders and receipts</CardTitle>
-              <CardDescription>
-                Every receipt reflects server-verified vendor wallet confirmation
-              </CardDescription>
+              <CardTitle>Recent payment activity</CardTitle>
+              <CardDescription>Click any record to inspect full payment details</CardDescription>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative">
-                <Search className="absolute left-3.5 top-3.5 h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
-                <input
-                  value={searchTerm}
-                  onChange={(e) => setSearchTerm(e.target.value)}
-                  placeholder="Search vendor or reference..."
-                  aria-label="Search orders"
-                  className="min-h-11 rounded-full border border-[var(--border-strong)] bg-[var(--bg-canvas)] pl-10 pr-4 text-xs text-[var(--text-primary)] focus:border-[var(--verified)] focus:outline-none"
-                />
-              </div>
-              <div id="receipts" className="flex rounded-full border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-1 text-xs">
-                {(['ALL', 'PAID', 'PENDING', 'FAILED'] as const).map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setStatusTab(tab)}
-                    className={`min-h-9 rounded-full px-3 font-semibold transition-colors cursor-pointer ${
-                      statusTab === tab
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-2xs'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {tab === 'ALL'
-                      ? 'All'
-                      : tab === 'PAID'
-                      ? 'Paid'
-                      : tab === 'PENDING'
-                      ? 'Pending'
-                      : 'Unpaid'}
-                  </button>
-                ))}
-              </div>
+            <div className="flex gap-3 text-xs font-bold">
+              <Link href="/student/payments" className="text-[var(--verified-text)] hover:underline">
+                My Payments →
+              </Link>
+              <Link href="/student/transactions" className="text-[var(--verified-text)] hover:underline">
+                All Transactions →
+              </Link>
             </div>
           </div>
         </CardHeader>
         <CardContent className="overflow-x-auto p-0">
-          {filteredOrders.length === 0 ? (
+          {data.orders.length === 0 ? (
             <div className="p-6">
               <EmptyState
                 icon={<Receipt className="h-5 w-5" />}
-                title={t('empty.student')}
-                description="Scan a vendor QR code above or open a live request to start."
+                title="No payments yet"
+                description="Discover a campus vendor or scan a QR code to make your first payment."
               />
             </div>
           ) : (
             <table className="w-full text-left text-xs">
               <thead className="border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)]">
                 <tr>
-                  <th className="px-5 py-3.5 font-semibold">Reference</th>
-                  <th className="px-5 py-3.5 font-semibold">Vendor</th>
-                  <th className="px-5 py-3.5 font-semibold">Item</th>
-                  <th className="px-5 py-3.5 font-semibold">Amount</th>
-                  <th className="px-5 py-3.5 font-semibold">Status</th>
-                  <th className="px-5 py-3.5 font-semibold text-right">Actions</th>
+                  <th className="px-5 py-3 font-semibold">Reference</th>
+                  <th className="px-5 py-3 font-semibold">Vendor</th>
+                  <th className="px-5 py-3 font-semibold">Item</th>
+                  <th className="px-5 py-3 font-semibold">Amount</th>
+                  <th className="px-5 py-3 font-semibold">Status</th>
+                  <th className="px-5 py-3 font-semibold text-right">Details</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-subtle)]">
-                {filteredOrders.map((order) => (
-                  <tr key={order.id} className="hover:bg-[var(--bg-subtle)]">
-                    <td className="px-5 py-3.5 font-mono font-semibold text-[var(--text-primary)]">
-                      {order.orderReference}
+                {data.orders.slice(0, 6).map((o) => (
+                  <tr key={o.id} className="hover:bg-[var(--bg-subtle)]">
+                    <td className="px-5 py-3 font-mono font-bold">{o.orderReference}</td>
+                    <td className="px-5 py-3">{o.vendor.businessName}</td>
+                    <td className="px-5 py-3 text-[var(--text-secondary)]">{o.title}</td>
+                    <td className="px-5 py-3 font-mono font-bold tabular-nums">
+                      {formatMinorString(o.displayAmountMinor, o.displayCurrency, o.displayScale)}
                     </td>
-                    <td className="px-5 py-3.5 text-[var(--text-secondary)]">
-                      {order.vendor.businessName}
+                    <td className="px-5 py-3">
+                      <StatusBadge status={o.status} />
                     </td>
-                    <td className="px-5 py-3.5 text-[var(--text-primary)]">{order.title}</td>
-                    <td className="px-5 py-3.5 font-mono font-bold tabular-nums text-[var(--text-primary)]">
-                      {formatMinorString(
-                        order.displayAmountMinor,
-                        order.displayCurrency,
-                        order.displayScale
-                      )}
-                    </td>
-                    <td className="px-5 py-3.5">
-                      <StatusBadge status={order.status} />
-                    </td>
-                    <td className="px-5 py-3.5 text-right">
-                      <div className="inline-flex items-center gap-2">
-                        {order.status === 'PAID' && (
-                          <Link
-                            href={`/receipt/${order.id}`}
-                            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[var(--verified-border)] bg-[var(--mint-wash)] px-3.5 font-bold text-[var(--verified-text)] hover:opacity-90"
-                          >
-                            <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
-                            {t('receipt.open')}
-                          </Link>
-                        )}
-                        {order.paymentRequests[0] && (
-                          <Link
-                            href={`/pay/${order.paymentRequests[0].token}`}
-                            className="inline-flex min-h-9 items-center rounded-full border border-[var(--border-strong)] px-3 font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-surface)]"
-                          >
-                            Details
-                          </Link>
-                        )}
-                      </div>
+                    <td className="px-5 py-3 text-right">
+                      <Link
+                        href={`/student/payments/${o.id}`}
+                        className="font-bold text-[var(--verified-text)] hover:underline"
+                      >
+                        View
+                      </Link>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           )}
-        </CardContent>
-      </Card>
-      <Card id="help">
-        <CardHeader><CardTitle>Help & Support</CardTitle><CardDescription>Quick guidance for paying and checking your receipts</CardDescription></CardHeader>
-        <CardContent className="flex flex-col justify-between gap-3 text-sm sm:flex-row sm:items-center">
-          <p className="text-[var(--text-secondary)]">Only continue after your wallet provider shows the payment request. A JPay receipt is marked Paid after the vendor payment is independently verified.</p>
-          <Link href="/#how" className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[var(--border-strong)] px-4 text-xs font-semibold hover:bg-[var(--bg-subtle)]">How payment works</Link>
         </CardContent>
       </Card>
     </div>
